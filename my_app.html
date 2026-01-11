@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>暖心財務管家</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg: #fffdf5; /* 暖淡黃 */
+            --pink: #fff0f3; /* 淡粉 */
+            --purple: #f3e5f5; /* 淡紫 */
+            --text: #5d4037;
+            --accent: #ffb7b2;
+            --safe: #c5e1a5;
+            --warn: #ef9a9a;
+        }
+
+        body { font-family: -apple-system, "微軟正黑體", sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 10px; }
+        .card { background: white; border-radius: 16px; padding: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 15px; border: 1px solid var(--pink); }
+        h2 { font-size: 1.2rem; color: #ad1457; margin: 0 0 15px 0; display: flex; justify-content: space-between; }
+        
+        input, select { padding: 10px; border: 1px solid #ffe0e0; border-radius: 8px; width: 100%; box-sizing: border-box; font-size: 16px; background: #fffafb; }
+        .num-input { text-align: right; font-family: 'Courier New', monospace; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 5px; table-layout: fixed; }
+        th { background: var(--purple); font-size: 12px; padding: 8px 4px; border-radius: 4px; }
+        td { padding: 8px 2px; border-bottom: 1px solid #fcf0f0; }
+
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        button { padding: 12px; border: none; border-radius: 12px; font-weight: bold; cursor: pointer; background: var(--accent); color: var(--text); font-size: 14px; }
+        .btn-add { background: var(--safe); padding: 6px 12px; font-size: 12px; margin-top: 5px; }
+        .btn-back { background: #eee; width: 100%; margin-bottom: 15px; }
+
+        .progress-box { background: #eee; border-radius: 10px; height: 20px; margin: 10px 0; overflow: hidden; }
+        .progress-bar { background: linear-gradient(90deg, #ffb7b2, #f3e5f5); height: 100%; width: 0%; transition: 0.5s; }
+        
+        .summary-box { background: var(--pink); padding: 12px; border-radius: 10px; font-weight: bold; margin-top: 10px; }
+        .tax-tag { font-size: 10px; padding: 2px 4px; border-radius: 4px; color: white; }
+
+        .page { display: none; }
+        .active { display: block; }
+    </style>
+</head>
+<body>
+
+<div id="homePage" class="page active">
+    <div class="card" style="background: linear-gradient(to bottom, #fff0f3, #ffffff);">
+        <h2>📅 選擇年月</h2>
+        <input type="month" id="globalMonth" onchange="loadCurrentData()">
+    </div>
+
+    <div class="card">
+        <h2>🎯 儲蓄目標進度</h2>
+        <label style="font-size: 12px;">設定總目標金額：</label>
+        <input type="text" id="targetTotal" class="num-input" placeholder="例如: 1,000,000" oninput="handleNumInput(this)">
+        <div class="progress-box"><div id="mainProgress" class="progress-bar"></div></div>
+        <p id="progressText" style="text-align: center; margin: 0; font-weight: bold;">達成率: 0%</p>
+    </div>
+
+    <div class="btn-grid">
+        <button onclick="switchPage('budgetPage')">📊 預算分頁</button>
+        <button onclick="switchPage('actualPage')">💰 實際分頁</button>
+        <button onclick="switchPage('investPage')">📈 投資管理</button>
+        <button onclick="switchPage('reportPage')">🏆 年度發表</button>
+    </div>
+</div>
+
+<div id="budgetPage" class="page">
+    <button class="btn-back" onclick="switchPage('homePage')">← 返回首頁</button>
+    <div class="card">
+        <h2 id="budgetTitle">0000-00 預算規劃</h2>
+        <div id="budgetSection">
+            <p>【收入】</p>
+            <table id="table-b-inc"></table>
+            <button class="btn-add" onclick="addNewRow('table-b-inc')">+ 新增收入</button>
+            <p>【固定支出】</p>
+            <table id="table-b-fix"></table>
+            <button class="btn-add" onclick="addNewRow('table-b-fix')">+ 新增支出</button>
+            <p>【強制儲蓄】</p>
+            <table id="table-b-sav"></table>
+            <button class="btn-add" onclick="addNewRow('table-b-sav')">+ 新增儲蓄</button>
+        </div>
+        <div class="summary-box" id="budgetSummary">當月可動支餘額: 0</div>
+    </div>
+</div>
+
+<div id="actualPage" class="page">
+    <button class="btn-back" onclick="switchPage('homePage')">← 返回首頁</button>
+    <div class="card">
+        <h2>實際執行對照</h2>
+        <table style="font-size: 13px;">
+            <thead><tr><th>項目</th><th>預算</th><th>實際</th><th>差異</th></tr></thead>
+            <tbody id="actualBody"></tbody>
+        </table>
+        <div class="summary-box" id="actualSummary">實際省下/超支: 0</div>
+    </div>
+</div>
+
+<div id="investPage" class="page">
+    <button class="btn-back" onclick="switchPage('homePage')">← 返回首頁</button>
+    <div class="card" style="background: var(--purple);">
+        <h2>股票投資 (006208/00929)</h2>
+        <table id="stockTable">
+            <thead><tr><th width="30%">標的</th><th>金額</th><th>分類</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <button class="btn-add" onclick="addStockRow()">+ 新增明細</button>
+    </div>
+</div>
+
+<div id="reportPage" class="page">
+    <button class="btn-back" onclick="switchPage('homePage')">← 返回首頁</button>
+    <div class="card">
+        <h2>年度成果發表</h2>
+        <button onclick="exportExcel()" style="background: var(--safe); width: 100%;">📥 下載年度 Excel 報表</button>
+        <div id="reportContent" style="margin-top: 20px; line-height: 1.6; color: #ad1457;"></div>
+    </div>
+</div>
+
+<script>
+// --- 資料核心 ---
+let financeData = JSON.parse(localStorage.getItem('financeData')) || {};
+
+function switchPage(pageId) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(pageId).classList.add('active');
+    if (pageId === 'actualPage') renderActual();
+    if (pageId === 'reportPage') renderReport();
+}
+
+// --- 千分位處理 ---
+function formatNumber(n) {
+    return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+function handleNumInput(el) {
+    let raw = el.value.replace(/,/g, '');
+    if (!isNaN(raw) && raw !== "") {
+        el.value = formatNumber(raw);
+    }
+    calculateAll();
+}
+
+// --- 初始化月份 ---
+window.onload = () => {
+    const today = new Date().toISOString().slice(0, 7);
+    document.getElementById('globalMonth').value = today;
+    loadCurrentData();
+};
+
+function loadCurrentData() {
+    const m = document.getElementById('globalMonth').value;
+    document.getElementById('budgetTitle').innerText = `${m} 預算規劃`;
+    
+    // 如果沒資料，嘗試抓上月細項
+    if (!financeData[m]) {
+        const months = Object.keys(financeData).sort();
+        const lastM = months[months.indexOf(m) - 1];
+        financeData[m] = lastM ? JSON.parse(JSON.stringify(financeData[lastM])) : { inc:[], fix:[], sav:[], stocks:[] };
+        // 清空金額，保留名稱
+        [...financeData[m].inc, ...financeData[m].fix, ...financeData[m].sav].forEach(i => i.val = 0);
+    }
+    
+    renderBudgetTables(m);
+    calculateAll();
+}
+
+function renderBudgetTables(m) {
+    fillTable('table-b-inc', financeData[m].inc);
+    fillTable('table-b-fix', financeData[m].fix);
+    fillTable('table-b-sav', financeData[m].sav);
+}
+
+function fillTable(id, dataArr) {
+    const tb = document.getElementById(id);
+    tb.innerHTML = "";
+    dataArr.forEach((item, index) => {
+        const row = tb.insertRow();
+        row.innerHTML = `
+            <td><input type="text" value="${item.name}" onchange="updateData('${id}', ${index}, 'name', this.value)"></td>
+            <td><input type="text" class="num-input" value="${formatNumber(item.val)}" oninput="handleNumInput(this); updateData('${id}', ${index}, 'val', this.value)"></td>
+            <td width="30"><button onclick="deleteRow('${id}', ${index})" style="background:none;">❌</button></td>
+        `;
+    });
+}
+
+function updateData(tableId, index, key, value) {
+    const m = document.getElementById('globalMonth').value;
+    const type = tableId.split('-')[2]; // inc, fix, sav
+    let finalVal = key === 'val' ? parseInt(value.replace(/,/g, '')) || 0 : value;
+    financeData[m][type][index][key] = finalVal;
+    localStorage.setItem('financeData', JSON.stringify(financeData));
+    calculateAll();
+}
+
+function addNewRow(tableId) {
+    const m = document.getElementById('globalMonth').value;
+    const type = tableId.split('-')[2];
+    financeData[m][type].push({name: "", val: 0});
+    renderBudgetTables(m);
+}
+
+function deleteRow(tableId, index) {
+    const m = document.getElementById('globalMonth').value;
+    const type = tableId.split('-')[2];
+    financeData[m][type].splice(index, 1);
+    renderBudgetTables(m);
+    calculateAll();
+}
+
+// --- 計算邏輯 ---
+function calculateAll() {
+    const m = document.getElementById('globalMonth').value;
+    const data = financeData[m];
+    
+    const sum = (arr) => arr.reduce((a, b) => a + (parseInt(b.val) || 0), 0);
+    const incTot = sum(data.inc);
+    const fixTot = sum(data.fix);
+    const savTot = sum(data.sav);
+    const balance = incTot - fixTot - savTot;
+    
+    document.getElementById('budgetSummary').innerText = `當月可動支餘額: ${formatNumber(balance)}`;
+    
+    // 進度條 (用強制儲蓄當達成值)
+    const goal = parseInt(document.getElementById('targetTotal').value.replace(/,/g, '')) || 0;
+    const percent = goal > 0 ? Math.min((savTot / goal) * 100, 100) : 0;
+    document.getElementById('mainProgress').style.width = percent + '%';
+    document.getElementById('progressText').innerText = `本月儲蓄達成率: ${percent.toFixed(1)}%`;
+}
+
+function renderActual() {
+    const m = document.getElementById('globalMonth').value;
+    const body = document.getElementById('actualBody');
+    body.innerHTML = "";
+    
+    const allItems = [...financeData[m].inc, ...financeData[m].fix, ...financeData[m].sav];
+    allItems.forEach(item => {
+        const row = body.insertRow();
+        const diff = 0; // 簡化邏輯：此處可手動輸入實際值再算差異
+        row.innerHTML = `<td>${item.name}</td><td>${formatNumber(item.val)}</td><td><input type="text" class="num-input" placeholder="填實際"></td><td>-</td>`;
+    });
+}
+
+function addStockRow() {
+    const tb = document.getElementById('stockTable').getElementsByTagName('tbody')[0];
+    const row = tb.insertRow();
+    row.innerHTML = `
+        <td><select><option>006208</option><option>00929</option></select></td>
+        <td><input type="text" class="num-input" oninput="handleNumInput(this)"></td>
+        <td>
+            <select onchange="this.nextSibling.innerText = (this.value=='54C'?'(應稅)':'(免稅)')">
+                <option value="p">收益平準金</option>
+                <option value="54C">54C</option>
+            </select><span style="font-size:10px; color:gray;">(免稅)</span>
+        </td>
+    `;
+}
+
+function renderReport() {
+    document.getElementById('reportContent').innerHTML = `
+        <h3>🌟 年度總結 🌟</h3>
+        <p>親愛的，這一年你辛苦了！你在財務管理上的每一份堅持，都是對未來美好生活的投標。目前累積儲蓄已穩步前行，繼續保持這份溫暖的自律，你一定能達成目標！加油！</p>
+    `;
+}
+
+function exportExcel() {
+    const m = document.getElementById('globalMonth').value;
+    const ws = XLSX.utils.json_to_sheet(financeData[m].sav);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "儲蓄明細");
+    XLSX.writeFile(wb, `財務報表_${m}.xlsx`);
+}
+</script>
+
+</body>
+</html>
